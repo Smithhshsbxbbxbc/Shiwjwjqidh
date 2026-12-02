@@ -1,0 +1,46 @@
+name: Build APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      # В проекте нет gradlew, поэтому ставим Gradle сами (AGP 8.5.2 требует 8.7+)
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
+
+      # Ищем папку, где лежит settings.gradle.kts (корень или вложенная папка)
+      - name: Find project directory
+        id: find
+        run: |
+          FILE=$(find . -maxdepth 3 -name 'settings.gradle.kts' -o -maxdepth 3 -name 'settings.gradle' | head -n 1)
+          if [ -z "$FILE" ]; then
+            echo "::error::settings.gradle.kts не найден в репозитории. Залей файлы проекта (app/, build.gradle.kts, settings.gradle.kts) в репозиторий."
+            echo "Содержимое репозитория:"
+            ls -la
+            exit 1
+          fi
+          DIR=$(dirname "$FILE")
+          echo "Проект найден в: $DIR"
+          echo "dir=$DIR" >> "$GITHUB_OUTPUT"
+
+      - name: Build debug APK
+        working-directory: ${{ steps.find.outputs.dir }}
+        run: gradle :app:assembleDebug --stacktrace
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RageLauncher-debug
+          path: ${{ steps.find.outputs.dir }}/app/build/outputs/apk/debug/*.apk
